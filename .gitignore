@@ -1,0 +1,13 @@
+# Operating system files
+.DS_Store
+Thumbs.db
+
+# Secrets: never commit a real key or password
+.env
+.env.*
+!.env.example
+
+# Python and Node build output
+__pycache__/
+*.pyc
+node_modules/
