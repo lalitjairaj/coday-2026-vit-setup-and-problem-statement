@@ -6,7 +6,7 @@ This guide tells you how to prepare your laptop, your free accounts and your too
 
 The prescribed set-up costs nothing. Use only free plans that do not ask for a payment card. A team may pay for a better model at its own cost; the organisers do not reimburse it.
 
-Do every step in sections 1 to 6 before event day. Each team member does every step. Do section 7 on event day.
+Do every step in sections 1 to 6 before event day. Each team member does every step.
 
 ## 1. What you need on your laptop
 
@@ -281,14 +281,6 @@ k6 run -e BASE_URL=http://localhost:8080 -e AGENT_USER=... -e AGENT_PASS=... -e 
 - Keep every key and password in your `.env` file, which you do not commit, never in the code. Add `.env` to `.gitignore`.
 - List the name of every setting, with no value, in `.env.example`.
 - Make your team repository private. People often paste AI keys into code by mistake, and a private repository limits the damage. It does not replace the steps above: the judges still scan the history, and a key that you committed once is leaked. Revoke it and create a new one.
-
-## 7. On event day, in the first hour
-
-1. Test that Claude Code answers on the venue network, before the build starts.
-2. Check your team repository `coday-2026-vit-stormdesk-<team-name>`, which your team already created. It must be **private**, with `main` as the default branch, and your teammates and the organisers must be collaborators.
-3. Download the starter kit.
-4. Start the mock LLM.
-5. Make a "hello world" service with a health endpoint. Start it with `docker compose up` and open `http://localhost:8080`.
 
 ## Set-up checklist
 
