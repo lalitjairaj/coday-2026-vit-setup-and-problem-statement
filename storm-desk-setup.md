@@ -285,7 +285,7 @@ k6 run -e BASE_URL=http://localhost:8080 -e AGENT_USER=... -e AGENT_PASS=... -e 
 ## 7. On event day, in the first hour
 
 1. Test that Claude Code answers on the venue network, before the build starts.
-2. Create the team repository. Name it `storm-desk-<team-name>`. Make it **private**. Use `main` as the default branch.
+2. Create the team repository. Name it `coday-2026-vit-stormdesk-<team-name>`. Make it **private**. Use `main` as the default branch.
 3. Add your teammates and the organisers as collaborators. The organisers announce their GitHub usernames at kickoff.
 4. Download the starter kit.
 5. Start the mock LLM.
