@@ -1,6 +1,6 @@
 # Storm Desk: set-up guide for teams
 
-Nice Kode 2026
+Nice Coday 2026
 
 This guide tells you how to prepare your laptop, your free accounts and your tools before the event. The problem itself is in `storm-desk-problem-statement.md`, which the organisers publish separately.
 
