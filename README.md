@@ -1,6 +1,6 @@
-# Storm Desk: set-up for Nice Kode 2026
+# Storm Desk: set-up for Nice Coday 2026
 
-Nice Kode 2026 · teams of 2 or 3 students · 24 hours · any stack · runs locally with Docker
+Nice Coday 2026 · teams of 2 or 3 students · 24 hours · any stack · runs locally with Docker
 
 This repository holds the set-up guide for the Storm Desk hackathon. Each team member follows it on their own laptop before the event.
 
