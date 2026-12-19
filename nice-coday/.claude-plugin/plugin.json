@@ -1,0 +1,9 @@
+{
+  "name": "nice-coday",
+  "displayName": "Nice Coday",
+  "version": "1.0.0",
+  "description": "Storm Desk helpers for participants: answers from the FAQ, set-up check, secrets guard, self-test against the published judge tests, submission check and defence practice. It never writes your solution.",
+  "author": { "name": "Nice Coday 2026 organisers" },
+  "license": "MIT",
+  "keywords": ["storm-desk", "hackathon"]
+}

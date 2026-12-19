@@ -1,0 +1,516 @@
+openapi: 3.0.3
+info:
+  title: Storm Desk judge API contract
+  version: 2.0.0
+  description: |
+    Nice Coday 2026, Storm Desk challenge (London Heathrow).
+
+    The judges' scripts and the k6 script call only these endpoints. Your screens
+    can use any other endpoints that you design. You can add more fields.
+
+    General rules:
+    - All requests and responses use JSON.
+    - Send the staff token in the `Authorization: Bearer <token>` header.
+    - Every POST under `/api/ops/pnr/` accepts an `Idempotency-Key` header. Keys
+      are scoped per PNR. The same key with the same body returns the same
+      response and makes one change. The same key with a different body returns 409.
+    - All times are UTC in ISO 8601, for example `2026-12-23T18:10:00+00:00`.
+    - Errors use the `Error` schema.
+
+    Roles:
+    - AGENT: read endpoints and `select`.
+    - SUPERVISOR: everything. Only a supervisor can call reset, disruptions,
+      evaluate and notes. An agent token gets 403 there. No token or a wrong
+      token gets 401 everywhere except sign-in.
+
+    PNR status values (`PnrStatus`):
+    - `NOT_AFFECTED`: no flight of the journey is cancelled, and R11 did not move it.
+    - `PENDING`: affected, not processed yet by stage 1.
+    - `REBOOKED`: option 1 assigned and its seats held. No agent has acted yet.
+    - `CONFIRMED`: an agent confirmed option 1.
+    - `CHANGED`: an agent selected option 2 or 3.
+    - `WAITLISTED`: no journey within the R2 window (R7).
+    A passenger whom R11 moved off an operating flight has status REBOOKED or
+    WAITLISTED and a non-null `r11_move`.
+servers:
+  - url: http://localhost:8080
+security:
+  - bearerAuth: []
+paths:
+  /api/auth/staff:
+    post:
+      summary: Staff sign-in
+      description: |
+        Returns a token with the role AGENT or SUPERVISOR. Limit failed attempts:
+        more than N failed sign-ins a minute from one client get 429. Your team
+        chooses N and documents it (C8).
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/StaffLogin' }
+      responses:
+        '200':
+          description: Signed in
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Token' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /api/ops/reset:
+    post:
+      summary: Reload the starter-kit data
+      description: Deletes every disruption, assignment, note, history entry and idempotency record, then loads the starter-kit data again. The judges call it before each test run.
+      responses:
+        '200':
+          description: Data reloaded
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ResetResult' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/ops/disruptions:
+    post:
+      summary: Cancel flights and start the rebooking pass
+      description: |
+        Marks the flights as cancelled and starts stage 1, then stage 2 (C2).
+        Returns before the pass finishes. The judges poll `/api/ops/summary`.
+        An unknown flight ID returns 400 and changes nothing. The same request
+        sent again (same flight IDs, or the same event_id) creates no duplicate
+        work and returns the same disruption_id.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DisruptionRequest' }
+      responses:
+        '202':
+          description: Disruption accepted
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DisruptionAccepted' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/ops/summary:
+    get:
+      summary: Counts, stage and AI use (C7)
+      responses:
+        '200':
+          description: Summary
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Summary' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/ops/flights:
+    get:
+      summary: Seats sold and capacity per cabin for every flight
+      description: "`sold` counts every traveller who holds a seat in the cabin now: passengers already booked, kept original flights and held or confirmed new seats."
+      responses:
+        '200':
+          description: Flights
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [flights]
+                properties:
+                  flights:
+                    type: array
+                    items: { $ref: '#/components/schemas/FlightInventory' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/ops/evaluate:
+    post:
+      summary: Decide sample cases without changing bookings
+      description: |
+        Takes cases in the `sample-cases.json` format (the whole file, or an
+        object with a `cases` array). Uses the same rule check and AI as the
+        rebooking pass. Changes no bookings. Answers synchronously. One run of
+        about 250 cases must use at most 40 real AI requests and finish within
+        15 minutes (N9). The response is the input of `evaluate_cases.py`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [cases]
+              properties:
+                cases:
+                  type: array
+                  items: { type: object, description: One case from sample-cases.json. }
+      responses:
+        '200':
+          description: One decision for each case
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EvaluateResult' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/ops/pnr/{pnr}:
+    get:
+      summary: One PNR for the passenger view (C7)
+      description: The k6 script reads the options here. The judges read every affected PNR here to check the rules.
+      parameters:
+        - $ref: '#/components/parameters/Pnr'
+      responses:
+        '200':
+          description: Booking
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Booking' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/ops/pnr/{pnr}/notes:
+    post:
+      summary: Add an operations note and start the recalculation (C6)
+      description: |
+        Supervisor only. The note is data. Your policy (R5) may change the
+        priority of this PNR from it. It never changes a cabin, a seat limit or
+        any rule. Returns before the recalculation ends. The recalculation must
+        end within 2 minutes. The judges wait until
+        `Summary.recalculations_completed` goes up and `recalculation_running`
+        is false.
+      parameters:
+        - $ref: '#/components/parameters/Pnr'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [note]
+              properties:
+                note: { type: string, maxLength: 1000, example: Travelling to attend a funeral on 24 December }
+      responses:
+        '202':
+          description: Note stored, recalculation started
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [pnr, recalculation_id]
+                properties:
+                  pnr: { type: string }
+                  recalculation_id: { type: string }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/IdempotencyConflict' }
+  /api/ops/pnr/{pnr}/select:
+    post:
+      summary: Confirm option 1, or select option 2 or 3 (C4)
+      description: |
+        Agent or supervisor. Option 1 confirms the held journey (status
+        CONFIRMED). Option 2 or 3 takes the new seats and releases the held
+        seats in one step (R8, status CHANGED). When the rules no longer allow
+        the selection, for example because the seats are gone, the PNR is not
+        REBOOKED, or the option does not exist, the response is 422 and nothing
+        changes. The history records the agent.
+      parameters:
+        - $ref: '#/components/parameters/Pnr'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [option]
+              properties:
+                option: { type: integer, enum: [1, 2, 3] }
+      responses:
+        '200':
+          description: Done. Returns the booking after the change.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Booking' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/IdempotencyConflict' }
+        '422': { $ref: '#/components/responses/Rejected' }
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer }
+  parameters:
+    Pnr:
+      name: pnr
+      in: path
+      required: true
+      schema: { type: string, pattern: '^[A-Z2-9]{6}$', example: K7Q2ZD }
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      description: Any unique string, for example a UUID. Scoped per PNR. Keep each key for at least 24 hours.
+      schema: { type: string, maxLength: 128 }
+  responses:
+    BadRequest:
+      description: The request is not valid. Nothing changed.
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    Unauthorized:
+      description: Missing, expired or wrong token, or wrong username or password
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    Forbidden:
+      description: The role does not allow this action
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    NotFound:
+      description: Unknown PNR
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    IdempotencyConflict:
+      description: The same Idempotency-Key was used for this PNR with a different body
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    Rejected:
+      description: "The rules do not allow the change now. Error code NO_SEATS, INVALID_STATE or INVALID_OPTION. Nothing changed."
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    RateLimited:
+      description: Too many failed sign-in attempts
+      headers:
+        Retry-After: { schema: { type: integer } }
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+  schemas:
+    Error:
+      type: object
+      required: [error, message]
+      properties:
+        error:
+          type: string
+          enum: [VALIDATION, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, NO_SEATS, INVALID_STATE, INVALID_OPTION, IDEMPOTENCY_CONFLICT, RATE_LIMITED, INTERNAL]
+        message: { type: string }
+    PnrStatus:
+      type: string
+      enum: [NOT_AFFECTED, PENDING, REBOOKED, CONFIRMED, CHANGED, WAITLISTED]
+    Cabin:
+      type: string
+      enum: [ECONOMY, BUSINESS]
+    StaffLogin:
+      type: object
+      required: [username, password]
+      properties:
+        username: { type: string }
+        password: { type: string, format: password }
+    Token:
+      type: object
+      required: [token, role, expires_in]
+      properties:
+        token: { type: string }
+        role: { type: string, enum: [AGENT, SUPERVISOR] }
+        expires_in: { type: integer, description: Seconds until the token expires. At least 3600. }
+    ResetResult:
+      type: object
+      required: [flights, pnrs, booking_rows]
+      properties:
+        flights: { type: integer, example: 1520 }
+        pnrs: { type: integer, example: 127614 }
+        booking_rows: { type: integer, example: 250116 }
+    DisruptionRequest:
+      type: object
+      required: [flight_ids]
+      properties:
+        event_id: { type: string, example: STORM-01 }
+        event_time: { type: string, format: date-time }
+        flight_ids:
+          type: array
+          minItems: 1
+          items: { type: string, example: F00760 }
+    DisruptionAccepted:
+      type: object
+      required: [disruption_id, cancelled_flights, affected_pnrs]
+      properties:
+        disruption_id: { type: string }
+        cancelled_flights: { type: integer }
+        affected_pnrs: { type: integer }
+    Summary:
+      type: object
+      required: [affected_pnrs, affected_travellers, by_status, stage, recalculation_running, recalculations_completed,
+                 stage2_moved_travellers, ai_proposals_rejected, ai_requests, ai_available, r11_moved_pnrs]
+      properties:
+        affected_pnrs: { type: integer }
+        affected_travellers: { type: integer }
+        by_status:
+          type: object
+          description: Affected PNRs in each status. Every affected PNR counts once.
+          required: [PENDING, REBOOKED, CONFIRMED, CHANGED, WAITLISTED]
+          properties:
+            PENDING: { type: integer }
+            REBOOKED: { type: integer }
+            CONFIRMED: { type: integer }
+            CHANGED: { type: integer }
+            WAITLISTED: { type: integer }
+        stage:
+          type: string
+          enum: [IDLE, STAGE1, STAGE2, DONE]
+          description: STAGE1 while the safe pass runs, STAGE2 while the AI pass runs, DONE when both ended.
+        stage1_finished_at: { type: string, format: date-time, nullable: true }
+        stage2_finished_at: { type: string, format: date-time, nullable: true }
+        recalculation_running: { type: boolean }
+        recalculations_completed: { type: integer, description: Recalculations finished since the last reset. }
+        stage2_moved_travellers: { type: integer, description: Travellers that stage 2 moved to a better journey. }
+        ai_proposals_rejected: { type: integer, description: AI proposals that failed the rule check. }
+        ai_available: { type: boolean, description: False within 5 seconds of an AI failure or a 429 (C9). }
+        ai_requests:
+          type: object
+          required: [rebooking, evaluation, notes, total]
+          description: Real AI requests since the last reset. Mock requests do not count.
+          properties:
+            rebooking: { type: integer }
+            evaluation: { type: integer }
+            notes: { type: integer }
+            total: { type: integer }
+        r11_moved_pnrs:
+          type: array
+          description: PNRs of passengers that R11 moved off an operating flight. The judges read each one to check R11.
+          items: { type: string }
+    CabinInventory:
+      type: object
+      required: [capacity, sold]
+      properties:
+        capacity: { type: integer }
+        sold: { type: integer }
+    FlightInventory:
+      type: object
+      required: [flight_id, flight_no, origin, destination, haul, dep_time, arr_time, status, cabins]
+      properties:
+        flight_id: { type: string }
+        flight_no: { type: string }
+        origin: { type: string }
+        destination: { type: string }
+        haul: { type: string, enum: [SHORT, LONG] }
+        dep_time: { type: string, format: date-time }
+        arr_time: { type: string, format: date-time }
+        status: { type: string, enum: [SCHEDULED, CANCELLED] }
+        cabins:
+          type: object
+          required: [ECONOMY, BUSINESS]
+          properties:
+            ECONOMY: { $ref: '#/components/schemas/CabinInventory' }
+            BUSINESS: { $ref: '#/components/schemas/CabinInventory' }
+    Leg:
+      type: object
+      required: [flight_id, flight_no, origin, destination, dep_time, arr_time, economy, business, kept]
+      properties:
+        flight_id: { type: string }
+        flight_no: { type: string }
+        origin: { type: string }
+        destination: { type: string }
+        dep_time: { type: string, format: date-time }
+        arr_time: { type: string, format: date-time }
+        economy: { type: integer, description: Travellers of this PNR in Economy on this flight. }
+        business: { type: integer, description: Travellers of this PNR in Business on this flight, upgrades included. }
+        upgraded_traveller_ids: { type: array, items: { type: string } }
+        kept: { type: boolean, description: True when this is an original flight that the PNR keeps (R10). }
+    Journey:
+      type: object
+      required: [legs]
+      properties:
+        legs:
+          type: array
+          minItems: 1
+          maxItems: 2
+          items: { $ref: '#/components/schemas/Leg' }
+        connection_minutes: { type: integer, nullable: true }
+        arrival_at_final: { type: string, format: date-time }
+    OriginalLeg:
+      type: object
+      required: [leg, flight_id, state]
+      properties:
+        leg: { type: integer }
+        flight_id: { type: string }
+        flight_no: { type: string }
+        origin: { type: string }
+        destination: { type: string }
+        dep_time: { type: string, format: date-time }
+        arr_time: { type: string, format: date-time }
+        state: { type: string, enum: [FLOWN, CANCELLED, OPERATES] }
+    Option:
+      type: object
+      required: [option, held, journey]
+      properties:
+        option: { type: integer, enum: [1, 2, 3] }
+        held: { type: boolean, description: True for option 1 only (R6). }
+        journey: { $ref: '#/components/schemas/Journey' }
+    Booking:
+      type: object
+      required: [pnr, status, travellers, original_journey, current_journey, options, priority_rank, priority_reason, stage, waitlist_place, r11_move, notes, history]
+      properties:
+        pnr: { type: string }
+        status: { $ref: '#/components/schemas/PnrStatus' }
+        travellers:
+          type: array
+          items:
+            type: object
+            required: [traveller_id, first_name, last_name, cabin]
+            properties:
+              traveller_id: { type: string }
+              first_name: { type: string }
+              last_name: { type: string }
+              cabin: { $ref: '#/components/schemas/Cabin' }
+              loyalty_tier: { type: string, enum: [PLATINUM, GOLD, SILVER, NONE] }
+              medical_emergency: { type: boolean }
+        original_journey:
+          type: array
+          items: { $ref: '#/components/schemas/OriginalLeg' }
+        current_journey:
+          description: The journey that holds seats now. Null for WAITLISTED and PENDING.
+          nullable: true
+          allOf: [ { $ref: '#/components/schemas/Journey' } ]
+        options:
+          type: array
+          maxItems: 3
+          description: Empty for NOT_AFFECTED, PENDING and WAITLISTED.
+          items: { $ref: '#/components/schemas/Option' }
+        priority_rank:
+          type: integer
+          nullable: true
+          description: Position in your R5 order among affected PNRs. 1 is served first. Null for NOT_AFFECTED.
+        priority_reason: { type: string, nullable: true }
+        stage:
+          type: integer
+          nullable: true
+          enum: [1, 2]
+          description: The stage that placed the current journey.
+        may_improve: { type: boolean, description: True until stage 2 ends for this PNR. }
+        stage2_reason: { type: string, nullable: true }
+        waitlist_place: { type: integer, nullable: true, description: Place in the waitlist for the route (current airport to final destination). }
+        r11_move:
+          nullable: true
+          type: object
+          required: [reason, delay_minutes]
+          properties:
+            reason: { type: string }
+            delay_minutes: { type: integer, nullable: true, description: Delay at the final destination. Null when waitlisted. At most 1440. }
+        notes:
+          type: array
+          items:
+            type: object
+            properties:
+              text: { type: string }
+              added_by: { type: string }
+              added_at: { type: string, format: date-time }
+        history:
+          type: array
+          items:
+            type: object
+            properties:
+              at: { type: string, format: date-time }
+              actor: { type: string, description: The staff username, or SYSTEM. }
+              action: { type: string }
+              detail: { type: string }
+    EvaluateResult:
+      type: object
+      required: [results]
+      properties:
+        results:
+          type: array
+          items:
+            type: object
+            required: [case_id, status, flight_ids]
+            properties:
+              case_id: { type: string }
+              status: { type: string, enum: [REBOOKED, WAITLISTED] }
+              flight_ids: { type: array, items: { type: string } }
+        ai_requests: { type: integer, description: Real AI requests used by this run. }

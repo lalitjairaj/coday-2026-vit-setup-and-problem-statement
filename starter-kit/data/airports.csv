@@ -1,0 +1,62 @@
+iata,city,country,haul_from_lhr
+LHR,London Heathrow,GB,HUB
+EDI,Edinburgh,GB,SHORT
+GLA,Glasgow,GB,SHORT
+MAN,Manchester,GB,SHORT
+ABZ,Aberdeen,GB,SHORT
+BHD,Belfast,GB,SHORT
+NCL,Newcastle,GB,SHORT
+JER,Jersey,JE,SHORT
+INV,Inverness,GB,SHORT
+DUB,Dublin,IE,SHORT
+AMS,Amsterdam,NL,SHORT
+CDG,Paris,FR,SHORT
+FRA,Frankfurt,DE,SHORT
+MAD,Madrid,ES,SHORT
+FCO,Rome,IT,SHORT
+ZRH,Zurich,CH,SHORT
+MUC,Munich,DE,SHORT
+BCN,Barcelona,ES,SHORT
+LIS,Lisbon,PT,SHORT
+CPH,Copenhagen,DK,SHORT
+ARN,Stockholm,SE,SHORT
+OSL,Oslo,NO,SHORT
+VIE,Vienna,AT,SHORT
+BRU,Brussels,BE,SHORT
+GVA,Geneva,CH,SHORT
+MXP,Milan,IT,SHORT
+ATH,Athens,GR,SHORT
+PRG,Prague,CZ,SHORT
+WAW,Warsaw,PL,SHORT
+BUD,Budapest,HU,SHORT
+HEL,Helsinki,FI,SHORT
+NCE,Nice,FR,SHORT
+DUS,Dusseldorf,DE,SHORT
+HAM,Hamburg,DE,SHORT
+BER,Berlin,DE,SHORT
+LYS,Lyon,FR,SHORT
+AGP,Malaga,ES,SHORT
+OPO,Porto,PT,SHORT
+SVQ,Seville,ES,SHORT
+VCE,Venice,IT,SHORT
+BLQ,Bologna,IT,SHORT
+STR,Stuttgart,DE,SHORT
+IST,Istanbul,TR,SHORT
+JFK,New York,US,LONG
+BOS,Boston,US,LONG
+ORD,Chicago,US,LONG
+IAD,Washington,US,LONG
+MIA,Miami,US,LONG
+LAX,Los Angeles,US,LONG
+SFO,San Francisco,US,LONG
+YYZ,Toronto,CA,LONG
+DXB,Dubai,AE,LONG
+DOH,Doha,QA,LONG
+DEL,Delhi,IN,LONG
+BOM,Mumbai,IN,LONG
+BLR,Bengaluru,IN,LONG
+SIN,Singapore,SG,LONG
+HKG,Hong Kong,HK,LONG
+NRT,Tokyo,JP,LONG
+JNB,Johannesburg,ZA,LONG
+GRU,Sao Paulo,BR,LONG
